@@ -2626,7 +2626,8 @@
     const soalForJadwal = state.soal.filter(s => s.jadwal_id === state.selectedJadwalForSoal);
     const jmlOpsi = Number(state.pengaturan.jumlah_opsi || 4);
     const allowedKeys = ['A', 'B', 'C', 'D', 'E'].slice(0, jmlOpsi);
-    const countPG = soalForJadwal.filter(s => (s.tipe_soal || 'pg') !== 'uraian').length;
+    const countPG = soalForJadwal.filter(s => (s.tipe_soal || 'pg') === 'pg').length;
+    const countIsian = soalForJadwal.filter(s => s.tipe_soal === 'isian').length;
     const countUraian = soalForJadwal.filter(s => s.tipe_soal === 'uraian').length;
     const totalBobot = soalForJadwal.reduce((acc, s) => acc + Number(s.bobot || 0), 0);
 
@@ -2638,6 +2639,7 @@
       ? `<div class="bg-white rounded-[24px] p-8 text-center text-xs text-slate-400 border border-[#E2E8F0]">Belum ada butir soal pada jadwal ini. Klik "Tambah Butir Soal" atau "Import Excel" di atas.</div>`
       : soalForJadwal.map((s, idx) => {
           const isUraian = s.tipe_soal === 'uraian';
+          const isIsian = s.tipe_soal === 'isian';
           const optMap = { A: s.opsi_a, B: s.opsi_b, C: s.opsi_c, D: s.opsi_d, E: s.opsi_e || '-' };
           const pedomanText = s.pedoman_jawaban || (isUraian && s.kunci_jawaban && s.kunci_jawaban !== '-' ? s.kunci_jawaban : '');
           return `
@@ -2647,6 +2649,9 @@
                   <span class="w-7 h-7 rounded-xl bg-[#2563EB] text-white text-xs font-extrabold flex items-center justify-center">No. ${idx + 1}</span>
                   ${isUraian ? `
                     <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-extrabold">URAIAN / ESAI</span>
+                  ` : isIsian ? `
+                    <span class="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-extrabold">ISIAN SINGKAT</span>
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">Kunci: ${escapeHtml(s.kunci_jawaban)}</span>
                   ` : `
                     <span class="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[11px] font-extrabold">PILIHAN GANDA</span>
                     <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">Kunci: ${escapeHtml(s.kunci_jawaban)}</span>
@@ -2672,6 +2677,14 @@
                   </p>
                   <p class="text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(pedomanText || 'Belum ada pedoman jawaban tertulis (dikoreksi manual oleh pengajar).')}</p>
                 </div>
+              ` : isIsian ? `
+                <div class="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200/80 text-xs space-y-1">
+                  <p class="font-extrabold text-purple-800 flex items-center gap-1.5">
+                    <i class="ph-fill ph-text-aa"></i> Kunci Jawaban Isian (Otomatis Cocok Teks):
+                  </p>
+                  <p class="text-slate-800 font-bold">${escapeHtml(s.kunci_jawaban || '-')}</p>
+                  ${s.pedoman_jawaban ? `<p class="text-[11px] text-slate-500 mt-1">Catatan: ${escapeHtml(s.pedoman_jawaban)}</p>` : ''}
+                </div>
               ` : `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   ${allowedKeys.map(k => `
@@ -2691,7 +2704,7 @@
               <i class="ph-bold ph-arrow-left"></i> Kembali
             </button>
             <div class="flex-1 max-w-md">
-              <label class="block text-[10px] font-extrabold text-slate-400 uppercase mb-0.5">Kelola Bank Soal (${countPG} PG • ${countUraian} Uraian • Total Bobot ${totalBobot})</label>
+              <label class="block text-[10px] font-extrabold text-slate-400 uppercase mb-0.5">Kelola Bank Soal (${countPG} PG • ${countIsian} Isian • ${countUraian} Uraian • Total Bobot ${totalBobot})</label>
               <select onchange="window.app.changeSelectedJadwal(this.value)" class="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-bold text-slate-800">
                 ${jadwalOptions}
               </select>
@@ -2938,7 +2951,8 @@
         const pedoman = getNormalizedRowField(row, ['Pedoman_Jawaban', 'Pedoman_Uraian', 'Pedoman', 'Rubrik', 'Pembahasan']);
         const rawBobot = Number(getNormalizedRowField(row, ['Bobot', 'Skor', 'Poin', 'Weight']));
 
-        const explicitUraian = ['URAIAN', 'ESAI', 'ESSAY', 'ISIAN'].includes(rawTipe);
+        const explicitUraian = ['URAIAN', 'ESAI', 'ESSAY'].includes(rawTipe);
+        const explicitIsian = ['ISIAN', 'ISIAN SINGKAT', 'SHORT ANSWER'].includes(rawTipe);
         const implicitUraian = !rawTipe && (!opsiA || opsiA === '-') && (!opsiB || opsiB === '-');
         const isUraian = explicitUraian || implicitUraian;
 
@@ -2956,6 +2970,23 @@
             kunci_jawaban: '-',
             pedoman_jawaban: pedoman,
             bobot: rawBobot > 0 ? rawBobot : 20
+          });
+        } else if (explicitIsian) {
+          const kunciIsian = getNormalizedRowField(row, ['Kunci_Jawaban', 'Kunci', 'Jawaban', 'Answer']);
+          if (!kunciIsian) return;
+          newSoalPayloads.push({
+            jadwal_id: state.selectedJadwalForSoal,
+            tipe_soal: 'isian',
+            pertanyaan,
+            gambar_url: gambarUrl,
+            opsi_a: '-',
+            opsi_b: '-',
+            opsi_c: '-',
+            opsi_d: '-',
+            opsi_e: '-',
+            kunci_jawaban: kunciIsian,
+            pedoman_jawaban: pedoman,
+            bobot: rawBobot > 0 ? rawBobot : 15
           });
         } else {
           if (!opsiA || !opsiB || !opsiC) return;
@@ -3025,17 +3056,19 @@
 
     const rows = soalForJadwal.map((s, idx) => {
       const isUraian = s.tipe_soal === 'uraian';
+      const isIsian = s.tipe_soal === 'isian';
+      const isTextAnswer = isUraian || isIsian;
       const row = {
         No: idx + 1,
-        Tipe_Soal: isUraian ? 'URAIAN' : 'PG',
+        Tipe_Soal: isUraian ? 'URAIAN' : isIsian ? 'ISIAN' : 'PG',
         Pertanyaan: s.pertanyaan,
         Gambar_URL: s.gambar_url || '',
-        Opsi_A: isUraian ? '-' : s.opsi_a,
-        Opsi_B: isUraian ? '-' : s.opsi_b,
-        Opsi_C: isUraian ? '-' : s.opsi_c
+        Opsi_A: isTextAnswer ? '-' : s.opsi_a,
+        Opsi_B: isTextAnswer ? '-' : s.opsi_b,
+        Opsi_C: isTextAnswer ? '-' : s.opsi_c
       };
-      if (jmlOpsi >= 4) row.Opsi_D = isUraian ? '-' : (s.opsi_d || '-');
-      if (jmlOpsi >= 5) row.Opsi_E = isUraian ? '-' : (s.opsi_e || '-');
+      if (jmlOpsi >= 4) row.Opsi_D = isTextAnswer ? '-' : (s.opsi_d || '-');
+      if (jmlOpsi >= 5) row.Opsi_E = isTextAnswer ? '-' : (s.opsi_e || '-');
       row.Kunci_Jawaban = isUraian ? '-' : s.kunci_jawaban;
       row.Pedoman_Jawaban = s.pedoman_jawaban || '';
       row.Bobot = s.bobot;
@@ -3218,6 +3251,8 @@
       bobot: 10
     };
     const isUraian = item.tipe_soal === 'uraian';
+    const isIsian = item.tipe_soal === 'isian';
+    const isPG = !isUraian && !isIsian;
     const existingPedoman = item.pedoman_jawaban || (isUraian && item.kunci_jawaban && item.kunci_jawaban !== '-' ? item.kunci_jawaban : '');
 
     openModal(editId ? 'Edit Butir Soal' : 'Tambah Butir Soal Baru', `
@@ -3225,7 +3260,8 @@
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Jenis / Tipe Butir Soal</label>
           <select id="f-tipe-soal" onchange="window.app.toggleTipeSoalFields(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-xs font-extrabold text-[#2563EB] bg-[#EFF6FF]/60 focus:outline-none focus:ring-2 focus:ring-[#2563EB]">
-            <option value="pg" ${!isUraian ? 'selected' : ''}>Pilihan Ganda (${jmlOpsi} Opsi Jawaban)</option>
+            <option value="pg" ${isPG ? 'selected' : ''}>Pilihan Ganda (${jmlOpsi} Opsi Jawaban)</option>
+            <option value="isian" ${isIsian ? 'selected' : ''}>Soal Isian (Jawaban Teks Bebas)</option>
             <option value="uraian" ${isUraian ? 'selected' : ''}>Soal Uraian / Esai (Jawaban Teks Bebas)</option>
           </select>
         </div>
@@ -3247,30 +3283,30 @@
         </div>
 
         <!-- BAGIAN KHUSUS PILIHAN GANDA -->
-        <div id="wrap-pg-fields" class="${isUraian ? 'hidden' : 'space-y-3'}">
+        <div id="wrap-pg-fields" class="${!isPG ? 'hidden' : 'space-y-3'}">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilihan A</label>
-              <input type="text" id="f-opsi-a" ${!isUraian ? 'required' : ''} value="${escapeHtml(item.opsi_a === '-' ? '' : item.opsi_a)}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
+              <input type="text" id="f-opsi-a" ${isPG ? 'required' : ''} value="${escapeHtml(item.opsi_a === '-' ? '' : item.opsi_a)}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilihan B</label>
-              <input type="text" id="f-opsi-b" ${!isUraian ? 'required' : ''} value="${escapeHtml(item.opsi_b === '-' ? '' : item.opsi_b)}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
+              <input type="text" id="f-opsi-b" ${isPG ? 'required' : ''} value="${escapeHtml(item.opsi_b === '-' ? '' : item.opsi_b)}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilihan C</label>
-              <input type="text" id="f-opsi-c" ${!isUraian ? 'required' : ''} value="${escapeHtml(item.opsi_c === '-' ? '' : item.opsi_c)}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
+              <input type="text" id="f-opsi-c" ${isPG ? 'required' : ''} value="${escapeHtml(item.opsi_c === '-' ? '' : item.opsi_c)}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
             </div>
             ${jmlOpsi >= 4 ? `
               <div>
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilihan D</label>
-                <input type="text" id="f-opsi-d" ${!isUraian ? 'required' : ''} value="${escapeHtml((item.opsi_d === '-' ? '' : item.opsi_d) || '')}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
+                <input type="text" id="f-opsi-d" ${isPG ? 'required' : ''} value="${escapeHtml((item.opsi_d === '-' ? '' : item.opsi_d) || '')}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
               </div>
             ` : ''}
             ${jmlOpsi >= 5 ? `
               <div class="sm:col-span-2">
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilihan E</label>
-                <input type="text" id="f-opsi-e" ${!isUraian ? 'required' : ''} value="${escapeHtml((item.opsi_e === '-' ? '' : item.opsi_e) || '')}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
+                <input type="text" id="f-opsi-e" ${isPG ? 'required' : ''} value="${escapeHtml((item.opsi_e === '-' ? '' : item.opsi_e) || '')}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
               </div>
             ` : ''}
           </div>
@@ -3282,6 +3318,19 @@
           </div>
         </div>
 
+        <!-- BAGIAN KHUSUS SOAL ISIAN (JAWABAN TEKS BEBAS) -->
+        <div id="wrap-isian-fields" class="${isIsian ? 'space-y-2.5' : 'hidden'}">
+          <div>
+            <label class="block text-xs font-bold text-purple-800 mb-1">Kunci Jawaban Isian (Penilaian Otomatis Teks Bebas)</label>
+            <input type="text" id="f-kunci-isian" ${isIsian ? 'required' : ''} value="${escapeHtml(isIsian && item.kunci_jawaban !== '-' ? item.kunci_jawaban : '')}" placeholder="Contoh: Soekarno atau pisahkan alternatif dengan | misal: Soekarno|Ir. Soekarno" class="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 bg-purple-50/40 text-xs font-bold text-slate-800" />
+            <p class="text-[11px] text-slate-500 mt-1">Pencocokan tidak peka huruf besar/kecil. Gunakan tanda <code class="bg-slate-100 px-1 rounded font-bold">|</code> jika ada lebih dari satu variasi jawaban benar.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Catatan / Penjelasan Jawaban (Opsional)</label>
+            <input type="text" id="f-catatan-isian" value="${escapeHtml(isIsian ? (item.pedoman_jawaban || '') : '')}" placeholder="Catatan tambahan untuk pengajar..." class="w-full px-3.5 py-2 rounded-xl border border-[#E2E8F0] text-xs" />
+          </div>
+        </div>
+
         <!-- BAGIAN KHUSUS SOAL URAIAN / ESAI -->
         <div id="wrap-uraian-fields" class="${isUraian ? 'space-y-2' : 'hidden'}">
           <label class="block text-xs font-bold text-amber-800 mb-1">Pedoman / Kunci Jawaban Uraian (Referensi Koreksi Guru)</label>
@@ -3289,7 +3338,7 @@
         </div>
 
         <div>
-          <label id="lbl-bobot-soal" class="block text-xs font-bold text-slate-700 mb-1">${isUraian ? 'Bobot Maksimal Skor Uraian' : 'Bobot Poin Soal'}</label>
+          <label id="lbl-bobot-soal" class="block text-xs font-bold text-slate-700 mb-1">${isUraian ? 'Bobot Maksimal Skor Uraian' : isIsian ? 'Bobot Poin Soal Isian' : 'Bobot Poin Soal'}</label>
           <input type="number" id="f-bobot-soal" required min="1" value="${item.bobot}" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-bold" />
         </div>
 
@@ -3300,32 +3349,50 @@
       </form>
     `);
 
-    toggleTipeSoalFields(isUraian ? 'uraian' : 'pg');
+    toggleTipeSoalFields(item.tipe_soal || 'pg');
   }
 
   function toggleTipeSoalFields(tipe) {
     const isUraian = tipe === 'uraian';
+    const isIsian = tipe === 'isian';
+    const isPG = !isUraian && !isIsian;
+
     const wrapPg = document.getElementById('wrap-pg-fields');
+    const wrapIsian = document.getElementById('wrap-isian-fields');
     const wrapUraian = document.getElementById('wrap-uraian-fields');
     const lblBobot = document.getElementById('lbl-bobot-soal');
     const bobotInput = document.getElementById('f-bobot-soal');
+    const kunciIsianInp = document.getElementById('f-kunci-isian');
 
-    if (wrapPg) wrapPg.className = isUraian ? 'hidden' : 'space-y-3';
+    if (wrapPg) wrapPg.className = isPG ? 'space-y-3' : 'hidden';
+    if (wrapIsian) wrapIsian.className = isIsian ? 'space-y-2.5' : 'hidden';
     if (wrapUraian) wrapUraian.className = isUraian ? 'space-y-2' : 'hidden';
-    if (lblBobot) lblBobot.textContent = isUraian ? 'Bobot Maksimal Skor Uraian' : 'Bobot Poin Soal';
+    if (lblBobot) {
+      lblBobot.textContent = isUraian
+        ? 'Bobot Maksimal Skor Uraian'
+        : isIsian
+          ? 'Bobot Poin Soal Isian'
+          : 'Bobot Poin Soal';
+    }
 
     ['f-opsi-a', 'f-opsi-b', 'f-opsi-c', 'f-opsi-d', 'f-opsi-e'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
-        el.required = !isUraian;
-        el.disabled = isUraian;
+        el.required = isPG;
+        el.disabled = !isPG;
       }
     });
 
-    if (bobotInput && Number(bobotInput.value) === 10 && isUraian) {
-      bobotInput.value = 20;
-    } else if (bobotInput && Number(bobotInput.value) === 20 && !isUraian) {
-      bobotInput.value = 10;
+    if (kunciIsianInp) {
+      kunciIsianInp.required = isIsian;
+      kunciIsianInp.disabled = !isIsian;
+    }
+
+    if (bobotInput) {
+      const curVal = Number(bobotInput.value);
+      if (isUraian && (curVal === 10 || curVal === 15)) bobotInput.value = 20;
+      else if (isIsian && (curVal === 10 || curVal === 20)) bobotInput.value = 15;
+      else if (isPG && (curVal === 15 || curVal === 20)) bobotInput.value = 10;
     }
   }
 
@@ -3345,6 +3412,8 @@
     e.preventDefault();
     const tipeSoal = document.getElementById('f-tipe-soal')?.value || 'pg';
     const isUraian = tipeSoal === 'uraian';
+    const isIsian = tipeSoal === 'isian';
+    const isPG = !isUraian && !isIsian;
     const pertanyaan = document.getElementById('f-pertanyaan')?.value.trim() || '';
 
     if (!pertanyaan) {
@@ -3352,14 +3421,20 @@
       return;
     }
 
-    const opsiA = isUraian ? '-' : (document.getElementById('f-opsi-a')?.value.trim() || '');
-    const opsiB = isUraian ? '-' : (document.getElementById('f-opsi-b')?.value.trim() || '');
-    const opsiC = isUraian ? '-' : (document.getElementById('f-opsi-c')?.value.trim() || '');
-    const opsiD = isUraian ? '-' : (document.getElementById('f-opsi-d') ? document.getElementById('f-opsi-d').value.trim() : '-');
-    const opsiE = isUraian ? '-' : (document.getElementById('f-opsi-e') ? document.getElementById('f-opsi-e').value.trim() : '-');
+    const opsiA = !isPG ? '-' : (document.getElementById('f-opsi-a')?.value.trim() || '');
+    const opsiB = !isPG ? '-' : (document.getElementById('f-opsi-b')?.value.trim() || '');
+    const opsiC = !isPG ? '-' : (document.getElementById('f-opsi-c')?.value.trim() || '');
+    const opsiD = !isPG ? '-' : (document.getElementById('f-opsi-d') ? document.getElementById('f-opsi-d').value.trim() : '-');
+    const opsiE = !isPG ? '-' : (document.getElementById('f-opsi-e') ? document.getElementById('f-opsi-e').value.trim() : '-');
 
-    if (!isUraian && (!opsiA || !opsiB || !opsiC)) {
+    if (isPG && (!opsiA || !opsiB || !opsiC)) {
       showToast('Lengkapi minimal pilihan jawaban A, B, dan C!', 'warning');
+      return;
+    }
+
+    const kunciIsian = document.getElementById('f-kunci-isian')?.value.trim() || '';
+    if (isIsian && !kunciIsian) {
+      showToast('Kunci jawaban soal isian wajib diisi!', 'warning');
       return;
     }
 
@@ -3373,9 +3448,13 @@
       opsi_c: opsiC,
       opsi_d: opsiD || '-',
       opsi_e: opsiE || '-',
-      kunci_jawaban: isUraian ? '-' : (document.getElementById('f-kunci-soal')?.value || 'A'),
-      pedoman_jawaban: isUraian ? (document.getElementById('f-pedoman-uraian')?.value.trim() || '') : '',
-      bobot: Number(document.getElementById('f-bobot-soal')?.value || (isUraian ? 20 : 10))
+      kunci_jawaban: isUraian ? '-' : isIsian ? kunciIsian : (document.getElementById('f-kunci-soal')?.value || 'A'),
+      pedoman_jawaban: isUraian
+        ? (document.getElementById('f-pedoman-uraian')?.value.trim() || '')
+        : isIsian
+          ? (document.getElementById('f-catatan-isian')?.value.trim() || '')
+          : '',
+      bobot: Number(document.getElementById('f-bobot-soal')?.value || (isUraian ? 20 : isIsian ? 15 : 10))
     };
 
     if (IS_PREVIEW) {
@@ -3387,7 +3466,7 @@
       }
       closeModal();
       renderAll();
-      showToast(`Butir soal ${isUraian ? 'Uraian' : 'Pilihan Ganda'} berhasil disimpan!`);
+      showToast(`Butir soal ${isUraian ? 'Uraian' : isIsian ? 'Isian' : 'Pilihan Ganda'} berhasil disimpan!`);
       return;
     }
 
@@ -3506,6 +3585,7 @@
     const ex = state.activeExam;
     const currentSoal = ex.soalList[ex.currentIndex];
     const isUraian = currentSoal.tipe_soal === 'uraian';
+    const isIsian = currentSoal.tipe_soal === 'isian';
     const selectedAns = ex.answers[currentSoal.id] || '';
     const isRagu = !!ex.ragu[currentSoal.id];
     const jmlOpsi = Number(state.pengaturan.jumlah_opsi || 4);
@@ -3544,7 +3624,9 @@
                 </span>
                 ${isUraian
                   ? `<span class="inline-block px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-extrabold">Soal Uraian / Esai</span>`
-                  : `<span class="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">Pilihan Ganda</span>`
+                  : isIsian
+                    ? `<span class="inline-block px-3 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-xs font-extrabold">Soal Isian (Jawaban Teks Bebas)</span>`
+                    : `<span class="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">Pilihan Ganda</span>`
                 }
               </div>
               ${currentSoal.gambar_url ? `
@@ -3559,6 +3641,12 @@
               <div class="space-y-2">
                 <label class="block text-xs font-extrabold text-slate-700">Tuliskan Jawaban Uraian Anda di Bawah Ini:</label>
                 <textarea rows="6" oninput="window.app.inputExamEssay('${currentSoal.id}', this.value)" placeholder="Ketik jawaban uraian lengkap dan jelas di sini..." class="w-full p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white transition">${escapeHtml(selectedAns)}</textarea>
+                <p class="text-[11px] text-slate-400">Jawaban otomatis tersimpan saat Anda mengetik atau berpindah nomor soal.</p>
+              </div>
+            ` : isIsian ? `
+              <div class="space-y-2">
+                <label class="block text-xs font-extrabold text-slate-700">Ketik Jawaban Isian Anda di Bawah Ini:</label>
+                <input type="text" value="${escapeHtml(selectedAns)}" oninput="window.app.inputExamEssay('${currentSoal.id}', this.value)" placeholder="Ketik jawaban teks singkat dan jelas di sini..." class="w-full p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white transition" />
                 <p class="text-[11px] text-slate-400">Jawaban otomatis tersimpan saat Anda mengetik atau berpindah nomor soal.</p>
               </div>
             ` : `
@@ -3682,26 +3770,40 @@
   }
 
   function calculateFinalScoreForExam(soalList, answers, skorUraianMap = {}) {
-    const pgList = soalList.filter(s => (s.tipe_soal || 'pg') !== 'uraian');
+    const autoScoredList = soalList.filter(s => (s.tipe_soal || 'pg') !== 'uraian');
     const uraianList = soalList.filter(s => s.tipe_soal === 'uraian');
 
     let benar = 0;
     let salah = 0;
-    let poinPG = 0;
+    let poinAuto = 0;
 
-    pgList.forEach(s => {
-      const ans = answers?.[s.id];
-      if (ans && ans === s.kunci_jawaban) {
-        benar++;
-        poinPG += Number(s.bobot || 10);
+    autoScoredList.forEach(s => {
+      const rawAns = answers?.[s.id];
+      if (s.tipe_soal === 'isian') {
+        const studentText = String(rawAns || '').trim().toLowerCase();
+        const validKeys = String(s.kunci_jawaban || '')
+          .split('|')
+          .map(k => k.trim().toLowerCase())
+          .filter(Boolean);
+        if (studentText !== '' && validKeys.includes(studentText)) {
+          benar++;
+          poinAuto += Number(s.bobot || 15);
+        } else {
+          salah++;
+        }
       } else {
-        salah++;
+        if (rawAns && rawAns === s.kunci_jawaban) {
+          benar++;
+          poinAuto += Number(s.bobot || 10);
+        } else {
+          salah++;
+        }
       }
     });
 
     if (uraianList.length === 0) {
-      const totalBobotPG = pgList.reduce((acc, s) => acc + Number(s.bobot || 10), 0);
-      const nilaiAkhir = totalBobotPG > 0 ? Math.min(100, Math.round((poinPG / totalBobotPG) * 100)) : 0;
+      const totalBobotAuto = autoScoredList.reduce((acc, s) => acc + Number(s.bobot || 10), 0);
+      const nilaiAkhir = totalBobotAuto > 0 ? Math.min(100, Math.round((poinAuto / totalBobotAuto) * 100)) : 0;
       return { benar, salah, nilaiAkhir };
     }
 
@@ -3713,7 +3815,7 @@
     });
 
     const totalBobotMaks = soalList.reduce((acc, s) => acc + Number(s.bobot || 10), 0);
-    const totalPoinDidapat = poinPG + poinUraian;
+    const totalPoinDidapat = poinAuto + poinUraian;
     const nilaiAkhir = totalBobotMaks > 0 ? Math.min(100, Math.round((totalPoinDidapat / totalBobotMaks) * 100)) : 0;
 
     return { benar, salah, nilaiAkhir };
